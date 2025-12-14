@@ -276,9 +276,35 @@ class DataStructureVisualizer:
                                       bg="#1a1a1a", fg="#666", font=("Arial", 9))
         self.subtitle_label.pack(pady=(0, 20))
         
+        # Create frame for canvas and scrollbars
+        canvas_container = tk.Frame(viz_frame, bg="#1a1a1a")
+        canvas_container.pack(fill=tk.BOTH, expand=True, padx=20, pady=20)
+        
+        # Create vertical scrollbar
+        self.v_scrollbar = tk.Scrollbar(canvas_container, orient="vertical",
+                                        bg="#3a3a3a", troughcolor="#2a2a2a",
+                                        activebackground="#0066cc", width=15)
+        self.v_scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+        
+        # Create horizontal scrollbar
+        self.h_scrollbar = tk.Scrollbar(canvas_container, orient="horizontal",
+                                        bg="#3a3a3a", troughcolor="#2a2a2a",
+                                        activebackground="#0066cc")
+        self.h_scrollbar.pack(side=tk.BOTTOM, fill=tk.X)
+        
         # Canvas for visualization
-        self.canvas = tk.Canvas(viz_frame, bg="#1a1a1a", highlightthickness=0)
-        self.canvas.pack(fill=tk.BOTH, expand=True, padx=20, pady=20)
+        self.canvas = tk.Canvas(canvas_container, bg="#1a1a1a", highlightthickness=0,
+                               yscrollcommand=self.v_scrollbar.set,
+                               xscrollcommand=self.h_scrollbar.set)
+        self.canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        
+        # Configure scrollbars
+        self.v_scrollbar.config(command=self.canvas.yview)
+        self.h_scrollbar.config(command=self.canvas.xview)
+        
+        # Bind mousewheel for scrolling
+        self.canvas.bind("<Enter>", self._bind_mousewheel)
+        self.canvas.bind("<Leave>", self._unbind_mousewheel)
         
         # Complexity info
         self.complexity_frame = tk.Frame(viz_frame, bg="#2a2a2a")
@@ -307,6 +333,41 @@ class DataStructureVisualizer:
                     font=("Arial", 9)).grid(row=0, column=i*2, padx=(15, 5))
             tk.Label(self.complexity_frame, text=comp, bg="#2a2a2a", fg="#00ff88",
                     font=("Arial", 9, "bold")).grid(row=1, column=i*2, padx=(15, 5))
+    
+    def _bind_mousewheel(self, event):
+        """Bind mousewheel to canvas scrolling"""
+        if self.current_structure == "stack":
+            # Vertical scrolling for stack
+            self.canvas.bind_all("<MouseWheel>", self._on_mousewheel_vertical)
+            self.canvas.bind_all("<Button-4>", self._on_mousewheel_vertical)
+            self.canvas.bind_all("<Button-5>", self._on_mousewheel_vertical)
+        else:
+            # Horizontal scrolling for queue
+            self.canvas.bind_all("<MouseWheel>", self._on_mousewheel_horizontal)
+            self.canvas.bind_all("<Shift-MouseWheel>", self._on_mousewheel_horizontal)
+            self.canvas.bind_all("<Button-4>", self._on_mousewheel_horizontal)
+            self.canvas.bind_all("<Button-5>", self._on_mousewheel_horizontal)
+    
+    def _unbind_mousewheel(self, event):
+        """Unbind mousewheel"""
+        self.canvas.unbind_all("<MouseWheel>")
+        self.canvas.unbind_all("<Shift-MouseWheel>")
+        self.canvas.unbind_all("<Button-4>")
+        self.canvas.unbind_all("<Button-5>")
+    
+    def _on_mousewheel_vertical(self, event):
+        """Handle vertical mousewheel scrolling"""
+        if event.num == 5 or event.delta < 0:
+            self.canvas.yview_scroll(1, "units")
+        elif event.num == 4 or event.delta > 0:
+            self.canvas.yview_scroll(-1, "units")
+    
+    def _on_mousewheel_horizontal(self, event):
+        """Handle horizontal mousewheel scrolling"""
+        if event.num == 5 or event.delta < 0:
+            self.canvas.xview_scroll(1, "units")
+        elif event.num == 4 or event.delta > 0:
+            self.canvas.xview_scroll(-1, "units")
     
     def switch_structure(self, structure):
         """Switch between Stack and Queue"""
@@ -450,6 +511,8 @@ class DataStructureVisualizer:
                 text="Stack is empty\nPush elements to visualize",
                 fill="#555", font=("Arial", 12), justify=tk.CENTER
             )
+            # Reset scroll region
+            self.canvas.configure(scrollregion=(0, 0, canvas_width, canvas_height))
             return
         
         box_width = 260
@@ -460,6 +523,9 @@ class DataStructureVisualizer:
         
         # Calculate base position
         base_y = 100 + (len(items) * (box_height + spacing))
+        
+        # Calculate total height needed
+        total_height = base_y + 200
         
         # Base label
         self.canvas.create_text(
@@ -505,6 +571,14 @@ class DataStructureVisualizer:
                     fill="#0066cc",
                     font=("Arial", 11, "bold")
                 )
+        
+        # Update scroll region
+        self.canvas.configure(scrollregion=(0, 0, canvas_width, total_height))
+        
+        # Scroll to show the top element
+        top_y = base_y - (len(items) - 1) * (box_height + spacing) - box_height
+        if top_y < 0:
+            self.canvas.yview_moveto(0)
     
     def draw_queue(self):
         """Draw queue visualization"""
@@ -525,16 +599,20 @@ class DataStructureVisualizer:
                 text="Queue is empty\nEnqueue elements to visualize",
                 fill="#555", font=("Arial", 12), justify=tk.CENTER
             )
+            # Reset scroll region
+            self.canvas.configure(scrollregion=(0, 0, canvas_width, canvas_height))
             return
         
         box_width = 130
         box_height = 130
         spacing = 15
         
-        # Calculate starting position
-        total_width = len(items) * (box_width + spacing)
-        start_x = max(150, (canvas_width - total_width) // 2)
+        # Fixed starting position
+        start_x = 150
         y = canvas_height // 2 - box_height // 2
+        
+        # Calculate total width needed
+        content_width = len(items) * (box_width + spacing) + 300
         
         # Front arrow
         self.canvas.create_text(
@@ -580,6 +658,12 @@ class DataStructureVisualizer:
             text="← Rear", fill="#0066cc",
             font=("Arial", 11, "bold")
         )
+        
+        # Update scroll region
+        self.canvas.configure(scrollregion=(0, 0, content_width, canvas_height))
+        
+        # Keep scroll at beginning to show front
+        self.canvas.xview_moveto(0)
 
 
 def main():
